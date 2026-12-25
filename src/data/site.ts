@@ -7,8 +7,8 @@ export const STUDIO_ADDRESS_LINES = [
 ];
 export const STUDIO_MAPS_URL =
   'https://www.google.com/maps/search/?api=1&query=Manikath+Road+Ravipuram+M.G.+Road+Ernakulam+Kochi+682016+Kerala+India';
-export const STUDIO_EMAIL = 'studionupura@gmail.com';
-export const STUDIO_EMAIL_HREF = 'mailto:studionupura@gmail.com';
+export const STUDIO_EMAIL = 'contact@nupura.in';
+export const STUDIO_EMAIL_HREF = 'mailto:contact@nupura.in';
 export const STUDIO_PHONE_DISPLAY = '+91 9847 111 414';
 export const STUDIO_PHONE_HREF = 'tel:+919847111414';
 export const STUDIO_WHATSAPP_URL = 'https://wa.me/919847111414';
