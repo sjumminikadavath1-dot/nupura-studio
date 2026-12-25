@@ -133,6 +133,8 @@ export function HomePage() {
             src="./images/villa-dusk.jpg"
             alt="Concept visualisation of a low, glass-fronted villa glowing beside a reflecting pool at dusk, among coconut palms"
             className="slow-zoom gsap-hero-img"
+            fetchPriority="high"
+            decoding="async"
           />
         </div>
         <div className="hero-veil" aria-hidden="true" />

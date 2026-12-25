@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Bookmark, Check, Copy, Download, Printer, RotateCcw } from 'lucide-react';
 import { getCalculatorBySlug } from '../data/calculators';
@@ -29,6 +29,13 @@ export function ToolDetailPage() {
   const [values, setValues] = useState<Record<string, string | number>>(defaults);
   const [copied, setCopied] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+
+  // Reset form values cleanly whenever navigating between different calculator slugs
+  useEffect(() => {
+    setValues(defaults);
+    setCopied(false);
+    setSavedNotice(false);
+  }, [slug, defaults]);
 
   // Sync defaults when navigating between calculator slugs
   const currentValues = useMemo(() => {
