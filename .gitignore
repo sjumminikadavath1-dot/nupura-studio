@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env*
+*.log
+*.tsbuildinfo
+.DS_Store
+upload/
+.android/
+.gradle/
+.cache/
+.config/
+.gemini/
+.local/
+.gitconfig
+.bashrc
+.bash_logout
+.profile
