@@ -178,8 +178,34 @@ export function HomePage() {
 
       {/* 2. The Studio */}
       <section id="studio" className="container-editorial split-editorial">
-        <div className="gsap-reveal">
+        <div className="gsap-reveal studio-aside">
           <p className="eyebrow text-brass">The studio</p>
+
+          <figure className="studio-aside-figure">
+            <img
+              src="./images/material-palette.jpg"
+              alt="Architectural material board featuring board-formed concrete, honed grey stone, laterite, oiled teak, brushed brass, and lime plaster"
+              loading="lazy"
+            />
+            <figcaption className="eyebrow text-muted">
+              Material study · Ravipuram, Kochi
+            </figcaption>
+          </figure>
+
+          <dl className="studio-aside-meta">
+            <div>
+              <dt className="eyebrow text-muted">Practice</dt>
+              <dd>.Nupura Design Studio Pvt. Ltd.</dd>
+            </div>
+            <div>
+              <dt className="eyebrow text-muted">Base</dt>
+              <dd>M.G. Road, Ernakulam — Kochi</dd>
+            </div>
+            <div>
+              <dt className="eyebrow text-muted">Disciplines</dt>
+              <dd>Architecture · Construction · Interiors</dd>
+            </div>
+          </dl>
         </div>
 
         <div className="gsap-reveal">
@@ -296,8 +322,11 @@ export function HomePage() {
       <section className="border-top-hairline">
         <div className="container-editorial split-editorial-compact">
           <div className="split-editorial gsap-reveal" style={{ paddingBlock: 0 }}>
-            <div>
+            <div className="studio-aside-compact">
               <p className="eyebrow text-brass">Material palette</p>
+              <p className="aside-note">
+                Eight enduring surfaces selected for coastal humidity, heavy monsoon rain, and quiet patina over decades.
+              </p>
             </div>
             <div>
               <h2 className="display heading-xl">
@@ -313,8 +342,22 @@ export function HomePage() {
       {/* 6. ArchPro Tools */}
       <section className="border-top-hairline">
         <div className="container-editorial split-editorial split-editorial-compact">
-          <div className="gsap-reveal">
+          <div className="gsap-reveal studio-aside-compact">
             <p className="eyebrow text-brass">Architecture &amp; construction tools</p>
+            <dl className="studio-aside-meta" style={{ marginTop: '1.75rem' }}>
+              <div>
+                <dt className="eyebrow text-muted">Library</dt>
+                <dd>66 built-in calculators</dd>
+              </div>
+              <div>
+                <dt className="eyebrow text-muted">Workspace</dt>
+                <dd>AI Calculator · BOQ · Rate library</dd>
+              </div>
+              <div>
+                <dt className="eyebrow text-muted">Converters</dt>
+                <dd>Length, Area, Volume, Mass &amp; Angle</dd>
+              </div>
+            </dl>
           </div>
           <div className="gsap-reveal">
             <h2 className="display heading-lg">
