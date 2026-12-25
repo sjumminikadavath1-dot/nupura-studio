@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowUpRight, Mail, MessageCircle, Phone } from 'lucide-react';
+import { ArrowUpRight, Globe, Mail, Phone } from 'lucide-react';
 import {
   FACEBOOK_URL,
   INSTAGRAM_URL,
@@ -16,6 +16,13 @@ import {
   STUDIO_WEBSITE_URL,
   STUDIO_WHATSAPP_URL,
 } from '../data/site';
+import {
+  FacebookIcon,
+  GoogleMapsIcon,
+  InstagramIcon,
+  PinterestIcon,
+  WhatsAppIcon,
+} from '../components/BrandIcons';
 import { useDocumentMeta } from '../lib/useDocumentMeta';
 import { QuietSelect } from '../components/QuietSelect';
 
@@ -30,7 +37,7 @@ interface FormErrors {
 export function ContactPage() {
   useDocumentMeta(
     'Contact — start a project | .nupura',
-    'Connect with .Nupura Design Studio Private Limited in Ravipuram, Kochi via email, phone, WhatsApp, Instagram, Facebook, or Pinterest.',
+    'Connect with .Nupura Design Studio Private Limited in Ravipuram, Kochi via Google Maps, WhatsApp, phone, email, Instagram, Facebook, or Pinterest.',
   );
 
   const [name, setName] = useState('');
@@ -96,7 +103,7 @@ export function ContactPage() {
           Tell us about the home you have in mind.
         </h1>
         <p className="lead-copy rise-in" style={{ animationDelay: '140ms', maxWidth: '54ch' }}>
-          A few lines are enough to begin. Share what you know about the plot, the brief and the timing — or reach us directly on WhatsApp, phone, or email.
+          A few lines are enough to begin. Share what you know about the plot, the brief and the timing — or reach us directly on WhatsApp, phone, email, or Google Maps.
         </p>
 
         <div
@@ -115,7 +122,7 @@ export function ContactPage() {
             rel="noopener noreferrer"
             className="btn-brass"
           >
-            <MessageCircle size={14} strokeWidth={1.6} aria-hidden="true" />
+            <WhatsAppIcon size={15} />
             <span>Connect on WhatsApp</span>
           </a>
           <a href={STUDIO_PHONE_HREF} className="btn-outline">
@@ -126,11 +133,20 @@ export function ContactPage() {
             <Mail size={14} strokeWidth={1.6} aria-hidden="true" />
             <span>{STUDIO_EMAIL}</span>
           </a>
+          <a
+            href={STUDIO_MAPS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="btn-outline"
+          >
+            <GoogleMapsIcon size={15} />
+            <span>Google Maps</span>
+          </a>
         </div>
       </section>
 
       <div className="contact-grid">
-        {/* Left: Full Studio Details */}
+        {/* Left: Full Studio Details with Brand Icons */}
         <aside className="contact-details-list">
           <div>
             <p className="eyebrow text-brass">Registered studio</p>
@@ -157,68 +173,90 @@ export function ContactPage() {
               href={STUDIO_MAPS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="eyebrow link-quiet text-brass"
-              style={{ marginTop: '0.85rem', fontSize: '0.625rem' }}
+              className="app-link-item"
+              style={{ marginTop: '0.95rem' }}
             >
-              <span>Open in Google Maps</span>
-              <ArrowUpRight size={12} strokeWidth={1.6} aria-hidden="true" />
+              <span className="app-icon-box" aria-hidden="true">
+                <GoogleMapsIcon size={15} />
+              </span>
+              <span className="eyebrow link-quiet text-brass" style={{ fontSize: '0.64rem' }}>
+                <span>Open in Google Maps</span>
+                <ArrowUpRight size={12} strokeWidth={1.6} aria-hidden="true" />
+              </span>
             </a>
           </div>
 
           <div>
             <p className="eyebrow text-brass">Phone &amp; WhatsApp</p>
-            <p style={{ marginTop: '0.5rem', fontSize: '1.05rem' }}>
-              <a href={STUDIO_PHONE_HREF} className="link-quiet">
-                {STUDIO_PHONE_DISPLAY}
-              </a>
-            </p>
-            <p style={{ marginTop: '0.4rem', fontSize: '0.92rem' }}>
-              <a
-                href={STUDIO_WHATSAPP_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="link-quiet text-muted"
-              >
-                WhatsApp chat · {STUDIO_PHONE_DISPLAY}
-              </a>
-            </p>
+            <ul className="footer-list" style={{ marginTop: '0.65rem', gap: '0.7rem' }}>
+              <li>
+                <a href={STUDIO_PHONE_HREF} className="app-link-item">
+                  <span className="app-icon-box" aria-hidden="true">
+                    <Phone size={14} strokeWidth={1.6} />
+                  </span>
+                  <span>{STUDIO_PHONE_DISPLAY}</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href={STUDIO_WHATSAPP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="app-link-item"
+                >
+                  <span className="app-icon-box" aria-hidden="true">
+                    <WhatsAppIcon size={15} />
+                  </span>
+                  <span>WhatsApp chat · {STUDIO_PHONE_DISPLAY}</span>
+                </a>
+              </li>
+            </ul>
           </div>
 
           <div>
-            <p className="eyebrow text-brass">Email</p>
-            <p style={{ marginTop: '0.5rem', fontSize: '1.05rem' }}>
-              <a href={STUDIO_EMAIL_HREF} className="link-quiet">
-                {STUDIO_EMAIL}
-              </a>
-            </p>
-          </div>
-
-          <div>
-            <p className="eyebrow text-brass">Website</p>
-            <p style={{ marginTop: '0.5rem', fontSize: '1.05rem' }}>
-              <a
-                href={STUDIO_WEBSITE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="link-quiet"
-              >
-                {STUDIO_WEBSITE_DISPLAY}
-              </a>
-            </p>
+            <p className="eyebrow text-brass">Email &amp; website</p>
+            <ul className="footer-list" style={{ marginTop: '0.65rem', gap: '0.7rem' }}>
+              <li>
+                <a href={STUDIO_EMAIL_HREF} className="app-link-item">
+                  <span className="app-icon-box" aria-hidden="true">
+                    <Mail size={14} strokeWidth={1.6} />
+                  </span>
+                  <span>{STUDIO_EMAIL}</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href={STUDIO_WEBSITE_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="app-link-item"
+                >
+                  <span className="app-icon-box" aria-hidden="true">
+                    <Globe size={14} strokeWidth={1.6} />
+                  </span>
+                  <span>{STUDIO_WEBSITE_DISPLAY}</span>
+                </a>
+              </li>
+            </ul>
           </div>
 
           <div>
             <p className="eyebrow text-brass">Follow &amp; connect</p>
-            <ul className="footer-list" style={{ marginTop: '0.65rem', gap: '0.65rem' }}>
+            <ul className="footer-list" style={{ marginTop: '0.7rem', gap: '0.75rem' }}>
               <li>
                 <a
                   href={INSTAGRAM_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="link-quiet"
+                  className="app-link-item"
                 >
-                  <span>Instagram — @studio_nupura</span>
-                  <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                  <span className="app-icon-box" aria-hidden="true">
+                    <InstagramIcon size={15} />
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <span>Instagram — @studio_nupura</span>
+                    <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                  </span>
                 </a>
               </li>
               <li>
@@ -226,10 +264,15 @@ export function ContactPage() {
                   href={FACEBOOK_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="link-quiet"
+                  className="app-link-item"
                 >
-                  <span>Facebook — Nupura Design Studio</span>
-                  <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                  <span className="app-icon-box" aria-hidden="true">
+                    <FacebookIcon size={15} />
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <span>Facebook — Nupura Design Studio</span>
+                    <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                  </span>
                 </a>
               </li>
               <li>
@@ -237,10 +280,15 @@ export function ContactPage() {
                   href={PINTEREST_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="link-quiet"
+                  className="app-link-item"
                 >
-                  <span>Pinterest — @studionupura</span>
-                  <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                  <span className="app-icon-box" aria-hidden="true">
+                    <PinterestIcon size={15} />
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <span>Pinterest — @studionupura</span>
+                    <ArrowUpRight size={13} strokeWidth={1.6} aria-hidden="true" />
+                  </span>
                 </a>
               </li>
             </ul>
@@ -278,7 +326,7 @@ export function ContactPage() {
                   rel="noopener noreferrer"
                   className="btn-brass"
                 >
-                  <MessageCircle size={14} strokeWidth={1.6} aria-hidden="true" />
+                  <WhatsAppIcon size={15} />
                   <span>Send via WhatsApp</span>
                 </a>
                 <a href={emailBriefHref} className="btn-outline">
@@ -414,7 +462,7 @@ export function ContactPage() {
                   rel="noopener noreferrer"
                   className="btn-outline"
                 >
-                  <MessageCircle size={14} strokeWidth={1.6} aria-hidden="true" />
+                  <WhatsAppIcon size={15} />
                   <span>Send on WhatsApp</span>
                 </a>
               </div>
