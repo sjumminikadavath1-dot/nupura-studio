@@ -269,6 +269,31 @@ export function ExperiencePage() {
               </Link>
             </div>
           )}
+
+          {/* Mobile quick chapter switcher (hidden on >=768px where the vertical rail shows) */}
+          <div className="mobile-chapter-nav" aria-label="Switch chapter">
+            <button
+              type="button"
+              className="mobile-chapter-btn"
+              disabled={activeChapterIdx === 0}
+              onClick={() => jumpToChapter(Math.max(0, activeChapterIdx - 1))}
+            >
+              Prev
+            </button>
+            <span className="eyebrow text-muted">
+              {chapter.number} / 08
+            </span>
+            <button
+              type="button"
+              className="mobile-chapter-btn"
+              disabled={activeChapterIdx === FILM_CHAPTERS.length - 1}
+              onClick={() =>
+                jumpToChapter(Math.min(FILM_CHAPTERS.length - 1, activeChapterIdx + 1))
+              }
+            >
+              Next
+            </button>
+          </div>
         </div>
 
         {/* Hairline timeline progress bar along bottom edge */}

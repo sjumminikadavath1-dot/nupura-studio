@@ -1,12 +1,33 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { createArchTextures } from './archTextures';
+import {
+  createInstancedTrees,
+  createPhysicalSky,
+  createRealisticWaterMaterial,
+  createReflectiveWaterMesh,
+  createWindGrass,
+  detectDeviceQuality,
+} from './villaEnvironment';
+import { createVillaDetails } from './villaDetails';
+import { createVillaScenery } from './villaScenery';
 
 export type LightingMood = 'film' | 'morning' | 'golden' | 'blue';
 
 interface MoodPreset {
   skyTop: number;
   skyHorizon: number;
+  sunElevation: number;
+  sunAzimuth: number;
+  turbidity: number;
+  rayleigh: number;
   fogColor: number;
   fogDensity: number;
   sunColor: number;
@@ -23,42 +44,54 @@ interface MoodPreset {
 
 const MOODS: Record<Exclude<LightingMood, 'film'>, MoodPreset> = {
   morning: {
-    skyTop: 0x6788a6,
-    skyHorizon: 0xdfcdb5,
-    fogColor: 0xcfc0aa,
-    fogDensity: 0.011,
-    sunColor: 0xfff1d8,
-    sunIntensity: 2.3,
+    skyTop: 0x3b6fa0,
+    skyHorizon: 0xbed2e3,
+    sunElevation: 22,
+    sunAzimuth: 145,
+    turbidity: 2.1,
+    rayleigh: 2.2,
+    fogColor: 0x9fb8cc,
+    fogDensity: 0.0032,
+    sunColor: 0xfff3de,
+    sunIntensity: 2.45,
     sunPos: [26, 26, 20],
-    hemiSky: 0xdde8f2,
-    hemiGround: 0x52483b,
-    hemiIntensity: 1.15,
-    interiorGlow: 0.85,
-    poolTint: 0x263f46,
-    exposure: 1.06,
+    hemiSky: 0xd0e4f5,
+    hemiGround: 0x454336,
+    hemiIntensity: 0.95,
+    interiorGlow: 1.35,
+    poolTint: 0x1b7a8e,
+    exposure: 0.92,
     starOpacity: 0,
   },
   golden: {
-    skyTop: 0x384461,
-    skyHorizon: 0xd99254,
-    fogColor: 0x73503b,
-    fogDensity: 0.013,
+    skyTop: 0x2b3a5c,
+    skyHorizon: 0xd98c4e,
+    sunElevation: 7.5,
+    sunAzimuth: -115,
+    turbidity: 6.2,
+    rayleigh: 2.8,
+    fogColor: 0x7d5740,
+    fogDensity: 0.0055,
     sunColor: 0xffb366,
-    sunIntensity: 2.5,
+    sunIntensity: 2.6,
     sunPos: [-28, 12, 14],
     hemiSky: 0xcca180,
     hemiGround: 0x2d2219,
-    hemiIntensity: 0.82,
-    interiorGlow: 2.1,
-    poolTint: 0x1e2c33,
-    exposure: 1.09,
+    hemiIntensity: 0.78,
+    interiorGlow: 2.35,
+    poolTint: 0x174d5c,
+    exposure: 1.0,
     starOpacity: 0.15,
   },
   blue: {
     skyTop: 0x091121,
     skyHorizon: 0x1e2f4b,
-    fogColor: 0x111722,
-    fogDensity: 0.015,
+    sunElevation: -3.5,
+    sunAzimuth: -155,
+    turbidity: 2.2,
+    rayleigh: 0.65,
+    fogColor: 0x0f1622,
+    fogDensity: 0.007,
     sunColor: 0x8ea9d2,
     sunIntensity: 0.65,
     sunPos: [-12, 20, -18],
@@ -66,8 +99,8 @@ const MOODS: Record<Exclude<LightingMood, 'film'>, MoodPreset> = {
     hemiGround: 0x161310,
     hemiIntensity: 0.52,
     interiorGlow: 3.3,
-    poolTint: 0x0d1924,
-    exposure: 1.16,
+    poolTint: 0x0d2d3d,
+    exposure: 1.12,
     starOpacity: 0.85,
   },
 };
@@ -90,58 +123,58 @@ export function createVillaExperience(
 ): VillaController {
   onProgress(15);
 
+  const quality = detectDeviceQuality();
+  let isDisposed = false;
+
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: true,
+    antialias: quality.tier !== 'low',
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality.maxPixelRatio));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = 1.08;
 
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.05).texture;
-  scene.environment = envTex;
-  scene.environmentIntensity = 0.38;
-  const fog = new THREE.FogExp2(0x111722, 0.014);
+  let pmrem: THREE.PMREMGenerator | null = null;
+  let envTex: THREE.Texture | null = null;
+  let hdriEnvTex: THREE.Texture | null = null;
+  if (quality.enablePmrem) {
+    pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.42;
+    // Upgrade to genuine local CC0 HDRI lighting/reflections once loaded
+    new RGBELoader().load(
+      './env/sunset_1k.hdr',
+      (hdr) => {
+        if (isDisposed || !pmrem) {
+          hdr.dispose();
+          return;
+        }
+        hdriEnvTex = pmrem.fromEquirectangular(hdr).texture;
+        scene.environment = hdriEnvTex;
+        hdr.dispose();
+      },
+      undefined,
+      () => {
+        // Fallback stays on RoomEnvironment seamlessly
+      },
+    );
+  }
+  const fog = new THREE.FogExp2(0x9fb8cc, 0.0032);
   scene.fog = fog;
 
-  const camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.12, 220);
+  const camera = new THREE.PerspectiveCamera(48, 16 / 9, 0.12, 420);
 
-  // Sky gradient dome + subtle evening stars
-  const skyGeo = new THREE.SphereGeometry(110, 32, 16);
-  const skyMat = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: {
-      topColor: { value: new THREE.Color(MOODS.morning.skyTop) },
-      horizonColor: { value: new THREE.Color(MOODS.morning.skyHorizon) },
-    },
-    vertexShader: `
-      varying vec3 vWorldPos;
-      void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
-      }
-    `,
-    fragmentShader: `
-      uniform vec3 topColor;
-      uniform vec3 horizonColor;
-      varying vec3 vWorldPos;
-      void main() {
-        float h = clamp(normalize(vWorldPos).y * 1.45, 0.0, 1.0);
-        gl_FragColor = vec4(mix(horizonColor, topColor, pow(h, 0.62)), 1.0);
-      }
-    `,
-  });
-  scene.add(new THREE.Mesh(skyGeo, skyMat));
+  // Physical atmospheric Sky + evening stars
+  const physicalSky = createPhysicalSky(scene);
 
   const starPositions: number[] = [];
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < quality.starCount; i++) {
     const theta = Math.random() * Math.PI * 2;
     const phi = Math.random() * (Math.PI * 0.42);
     const r = 98;
@@ -172,7 +205,7 @@ export function createVillaExperience(
   const sun = new THREE.DirectionalLight(0xffcf9a, 1.9);
   sun.position.set(18, 22, 16);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(quality.shadowMapSize, quality.shadowMapSize);
   sun.shadow.camera.near = 2;
   sun.shadow.camera.far = 80;
   sun.shadow.camera.left = -28;
@@ -221,20 +254,25 @@ export function createVillaExperience(
   });
   const teakMat = new THREE.MeshStandardMaterial({
     map: tex.teakMap,
-    roughness: 0.62,
-    metalness: 0.05,
+    bumpMap: tex.teakBump,
+    bumpScale: 0.025,
+    roughnessMap: tex.teakBump,
+    roughness: 0.68,
+    metalness: 0.04,
   });
   const lateriteMat = new THREE.MeshStandardMaterial({
     map: tex.lateriteMap,
     bumpMap: tex.lateriteBump,
-    bumpScale: 0.08,
+    bumpScale: 0.09,
     roughness: 0.96,
     metalness: 0.02,
   });
   const kotaMat = new THREE.MeshStandardMaterial({
     map: tex.kotaMap,
-    roughness: 0.66,
-    metalness: 0.05,
+    bumpMap: tex.kotaBump,
+    bumpScale: 0.022,
+    roughness: 0.64,
+    metalness: 0.06,
   });
   const plasterMat = new THREE.MeshStandardMaterial({
     map: tex.plasterMap,
@@ -243,56 +281,95 @@ export function createVillaExperience(
   });
   const juteMat = new THREE.MeshStandardMaterial({
     map: tex.juteMap,
+    bumpMap: tex.juteMap,
+    bumpScale: 0.03,
     roughness: 0.96,
   });
-  const steelMat = new THREE.MeshStandardMaterial({
-    color: 0x161514,
+  const steelMat = new THREE.MeshPhysicalMaterial({
+    color: 0x181716,
+    roughnessMap: tex.brushedMetalMap,
+    bumpMap: tex.brushedMetalMap,
+    bumpScale: 0.008,
     roughness: 0.42,
-    metalness: 0.72,
+    metalness: 0.78,
+    anisotropy: 0.55,
   });
-  const brassMat = new THREE.MeshStandardMaterial({
+  const brassMat = new THREE.MeshPhysicalMaterial({
     color: 0xc5a066,
-    roughness: 0.26,
-    metalness: 0.88,
+    roughnessMap: tex.brushedMetalMap,
+    bumpMap: tex.brushedMetalMap,
+    bumpScale: 0.006,
+    roughness: 0.28,
+    metalness: 0.9,
+    anisotropy: 0.68,
   });
   const linenMat = new THREE.MeshStandardMaterial({
-    color: 0xd0c6b3,
-    roughness: 0.95,
+    map: tex.linenMap,
+    bumpMap: tex.linenBump,
+    bumpScale: 0.015,
+    color: 0xe6decb,
+    roughness: 0.94,
   });
   const oliveFabricMat = new THREE.MeshStandardMaterial({
-    color: 0x454a36,
+    map: tex.linenMap,
+    bumpMap: tex.linenBump,
+    bumpScale: 0.015,
+    color: 0x4b523b,
     roughness: 0.92,
   });
   const travertineMat = new THREE.MeshStandardMaterial({
-    color: 0xc5b8a1,
-    roughness: 0.72,
+    map: tex.travertineMap,
+    color: 0xd6cbb8,
+    roughness: 0.68,
   });
   const lawnMat = new THREE.MeshStandardMaterial({
-    color: 0x1b2618,
-    roughness: 1,
+    map: tex.lawnMap,
+    bumpMap: tex.lawnBump,
+    bumpScale: 0.035,
+    roughness: 0.96,
   });
-  const poolMat = new THREE.MeshPhysicalMaterial({
-    color: 0x13242c,
-    bumpMap: tex.waterBump,
-    bumpScale: 0.025,
-    roughness: 0.06,
-    metalness: 0.14,
-    clearcoat: 1,
-    clearcoatRoughness: 0.06,
+  const asphaltMat = new THREE.MeshStandardMaterial({
+    map: tex.asphaltMap,
+    roughness: 0.85,
+    metalness: 0.05,
   });
+  const poolTileMat = new THREE.MeshStandardMaterial({
+    map: tex.poolTileMap,
+    emissiveMap: tex.causticMap,
+    emissive: new THREE.Color(0x55d8eb),
+    emissiveIntensity: 0.72,
+    roughness: 0.34,
+    metalness: 0.06,
+  });
+  const waterSystem = createRealisticWaterMaterial(
+    scene,
+    quality.enableWaterShader,
+    tex.waterBump,
+  );
+  const poolMat = waterSystem.material;
   const glassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xd0dfe6,
+    color: 0xd4e2e6,
     transparent: true,
-    opacity: 0.18,
-    roughness: 0.06,
+    opacity: 0.24,
+    ior: 1.52,
+    thickness: 0.04,
+    roughness: 0.04,
     metalness: 0.1,
+    clearcoat: 1.0,
+    reflectivity: 0.94,
+    envMapIntensity: 1.55,
     side: THREE.DoubleSide,
   });
   const railGlassMat = new THREE.MeshPhysicalMaterial({
     color: 0xd5e3e8,
     transparent: true,
-    opacity: 0.22,
-    roughness: 0.05,
+    opacity: 0.26,
+    ior: 1.52,
+    thickness: 0.03,
+    roughness: 0.04,
+    clearcoat: 1.0,
+    reflectivity: 0.94,
+    envMapIntensity: 1.5,
     side: THREE.DoubleSide,
   });
   const warmLedMat = new THREE.MeshStandardMaterial({
@@ -323,24 +400,55 @@ export function createVillaExperience(
 
   onProgress(55);
 
-  // ── 1. SITE, LAWN, STONE PLINTH & FRONT REFLECTING POOL ────────────────
-  addBox(140, 0.4, 140, lawnMat, 0, -0.25, 0, false, true);
-  // Main ground-floor honed Kota stone plinth (extends to courtyard rear)
-  addBox(23.5, 0.25, 16.5, kotaMat, 2.0, 0.125, -2.5, false, true);
+  // ── 1. SITE, LAWN (WITH TRUE POOL CUTOUTS!), STONE PLINTH & FRONT POOL ──
+  // Build the lawn from non-overlapping slabs so both pools are REAL recessed holes — ZERO buried grass!
+  const addLawnSlab = (w: number, d: number, x: number, z: number) =>
+    addBox(w, 0.4, d, lawnMat, x, -0.25, z, false, true);
+  // Lawn slabs with true pool cutouts (solid sides, open shoreline ONLY on the rear/north lake side z < -21!)
+  addLawnSlab(140, 15.9, 0, -13.05);
+  // West of frontPool & house (x: -70 .. -4.2, z: -5.1 .. 70)
+  addLawnSlab(65.8, 75.1, -37.1, 32.45);
+  // South of frontPool (x: -4.2 .. 70, z: 8.7 .. 70)
+  addLawnSlab(74.2, 61.3, 32.9, 39.35);
+  // Between frontPool & lapPool/north (x: -4.2 .. 14.0, z: -5.1 .. 4.7)
+  addLawnSlab(18.2, 9.8, 4.9, -0.2);
+  // Strip between frontPool east edge and lapPool west edge (x: 10.6 .. 14.0, z: 4.7 .. 8.7)
+  addLawnSlab(3.4, 4.0, 12.3, 6.7);
+  // East of lapPool (x: 17.2 .. 70, z: -5.1 .. 8.7)
+  addLawnSlab(52.8, 13.8, 43.6, 1.8);
+  // Ground floor Kota stone plinth (stopped cleanly at z = 4.55 BEFORE frontPool coping at 4.72!)
+  addBox(23.5, 0.25, 15.3, kotaMat, 2.0, 0.125, -3.1, false, true);
   // Outdoor slate stepping pavers leading from lawn to open entrance portal
   for (let i = 0; i < 6; i++) {
     addBox(2.6, 0.07, 1.0, kotaMat, -6.5 + i * 0.2, 0.035, 9.6 - i * 1.15, false, true);
   }
   addBox(3.4, 0.07, 1.8, kotaMat, -2.5, 0.04, 4.1, false, true);
 
-  // Front reflecting pool beside approach
-  addBox(15.2, 0.22, 4.1, slabEdgeMat, 3.2, 0.06, 6.7, false, true);
-  const frontPool = new THREE.Mesh(new THREE.PlaneGeometry(14.6, 3.55), poolMat);
-  frontPool.rotation.x = -Math.PI / 2;
-  frontPool.position.set(3.2, 0.18, 6.7);
-  scene.add(frontPool);
+  // Front reflecting pool — TRUE 0.85m deep open basin with tiled walls, floor, steps & underwater LEDs
+  addBox(15.2, 0.9, 0.35, slabEdgeMat, 3.2, -0.25, 4.72, false, true);
+  addBox(15.2, 0.9, 0.35, slabEdgeMat, 3.2, -0.25, 8.68, false, true);
+  addBox(0.35, 0.9, 4.1, slabEdgeMat, -4.22, -0.25, 6.7, false, true);
+  addBox(0.35, 0.9, 4.1, slabEdgeMat, 10.62, -0.25, 6.7, false, true);
+  addBox(14.6, 0.08, 3.65, poolTileMat, 3.2, -0.66, 6.7, false, true);
+  // Inner tiled pool walls
+  addBox(14.6, 0.78, 0.06, poolTileMat, 3.2, -0.25, 4.91, false, true);
+  addBox(14.6, 0.78, 0.06, poolTileMat, 3.2, -0.25, 8.49, false, true);
+  // Submerged mosaic steps
+  addBox(1.2, 0.22, 3.58, poolTileMat, -3.45, -0.51, 6.7, false, true);
+  addBox(0.65, 0.42, 3.58, poolTileMat, -3.72, -0.41, 6.7, false, true);
+  const frontPoolGeo = new THREE.PlaneGeometry(14.6, 3.6);
+  const frontWater =
+    quality.tier !== 'low'
+      ? createReflectiveWaterMesh(frontPoolGeo, tex.waterNormalMap, quality.tier === 'high' ? 512 : 256)
+      : (() => {
+          const m = new THREE.Mesh(frontPoolGeo, poolMat);
+          m.rotation.x = -Math.PI / 2;
+          return m;
+        })();
+  frontWater.position.set(3.2, 0.14, 6.7);
+  scene.add(frontWater);
   for (let x = -2.5; x <= 8.5; x += 3.6) {
-    addBox(0.35, 0.04, 0.06, warmLedMat, x, 0.19, 4.95, false, false);
+    addBox(0.55, 0.06, 0.07, warmLedMat, x, -0.22, 4.96, false, false);
   }
 
   // ── 2. GROUND FLOOR SHELL & DOUBLE-HEIGHT LIVING HALL ─────────────────
@@ -400,27 +508,77 @@ export function createVillaExperience(
   // ── 3. GROUND FLOOR INTERIORS: HALL, SOFA, DINING & STAIRCASE ─────────
   // Woven jute living room rug
   addBox(5.6, 0.04, 3.8, juteMat, -2.0, 0.27, -0.8, false, true);
-  // Low modular linen L-sectional sofa
-  addBox(3.9, 0.42, 1.15, linenMat, -2.1, 0.5, -1.75, true, true);
-  addBox(3.9, 0.44, 0.28, linenMat, -2.1, 0.85, -2.2, true, true);
-  addBox(1.15, 0.42, 2.0, linenMat, -3.55, 0.5, -0.65, true, true);
-  // Throw pillows
-  addBox(0.45, 0.35, 0.14, oliveFabricMat, -3.25, 0.85, -1.9, false, false);
-  addBox(0.45, 0.35, 0.14, oliveFabricMat, -1.0, 0.85, -1.9, false, false);
+  // Low modular rounded linen L-sectional sofa (no sharp Minecraft blocks!)
+  const addRoundedBox = (
+    w: number,
+    h: number,
+    d: number,
+    radius: number,
+    mat: THREE.Material,
+    x: number,
+    y: number,
+    z: number,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ) => {
+    const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, radius), mat);
+    m.position.set(x, y, z);
+    m.rotation.set(rx, ry, rz);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    scene.add(m);
+    return m;
+  };
+  addRoundedBox(3.9, 0.42, 1.15, 0.07, linenMat, -2.1, 0.5, -1.75);
+  addRoundedBox(3.9, 0.44, 0.28, 0.08, linenMat, -2.1, 0.85, -2.2);
+  addRoundedBox(1.15, 0.42, 2.0, 0.07, linenMat, -3.55, 0.5, -0.65);
+  // Plump angled throw pillows
+  addRoundedBox(0.46, 0.36, 0.14, 0.05, oliveFabricMat, -3.25, 0.84, -1.92, -0.22, 0.18, 0.06);
+  addRoundedBox(0.46, 0.36, 0.14, 0.05, oliveFabricMat, -1.0, 0.84, -1.92, -0.2, -0.15, -0.04);
   // Monolithic travertine coffee table
   addBox(1.9, 0.34, 1.15, travertineMat, -1.75, 0.44, -0.25, true, true);
   // Sculptural ceramic vessel on coffee table
   const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.16, 0.28, 14), lateriteMat);
   vase.position.set(-1.5, 0.75, -0.25);
   scene.add(vase);
-  // Pair of teak & linen lounge chairs
-  for (const chx of [0.15, 0.15]) {
-    const chz = chx === 0.15 ? -0.9 : 0;
-    addBox(0.75, 0.36, 0.75, teakMat, chx, 0.45, chz - 0.1, true, true);
+  // Pair of sculpted teak & linen lounge chairs (rounded cushions + arms + legs)
+  for (const [chx, chz, ry] of [
+    [0.25, -0.95, -0.65],
+    [-0.25, 0.95, -2.35],
+  ] as Array<[number, number, number]>) {
+    const chairGrp = new THREE.Group();
+    chairGrp.position.set(chx, 0.25, chz);
+    chairGrp.rotation.y = ry;
+    for (const [lx, lz] of [
+      [-0.28, -0.28],
+      [0.28, -0.28],
+      [-0.28, 0.28],
+      [0.28, 0.28],
+    ]) {
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.016, 0.28, 8), teakMat);
+      leg.position.set(lx, 0.14, lz);
+      leg.castShadow = true;
+      chairGrp.add(leg);
+    }
+    const base = new THREE.Mesh(new RoundedBoxGeometry(0.72, 0.08, 0.72, 2, 0.02), teakMat);
+    base.position.set(0, 0.28, 0);
+    base.castShadow = true;
+    const seat = new THREE.Mesh(new RoundedBoxGeometry(0.66, 0.14, 0.64, 3, 0.045), linenMat);
+    seat.position.set(0, 0.39, 0.02);
+    seat.castShadow = true;
+    const back = new THREE.Mesh(new RoundedBoxGeometry(0.66, 0.42, 0.14, 3, 0.045), linenMat);
+    back.position.set(0, 0.62, -0.24);
+    back.rotation.x = -0.18;
+    back.castShadow = true;
+    for (const ax of [-0.33, 0.33]) {
+      const arm = new THREE.Mesh(new RoundedBoxGeometry(0.06, 0.05, 0.62, 2, 0.015), teakMat);
+      arm.position.set(ax, 0.56, 0);
+      chairGrp.add(arm);
+    }
+    chairGrp.add(base, seat, back);
+    scene.add(chairGrp);
   }
-  addBox(0.72, 0.16, 0.72, linenMat, 0.15, 0.66, -1.0, true, true);
-  addBox(0.75, 0.36, 0.75, teakMat, -0.3, 0.45, 0.9, true, true);
-  addBox(0.72, 0.16, 0.72, linenMat, -0.3, 0.66, 0.9, true, true);
 
   // Brass cylindrical pendant cluster over living hall
   [
@@ -434,17 +592,34 @@ export function createVillaExperience(
     scene.add(shade);
   });
 
-  // Large framed artwork on board-formed concrete back wall (shifted left to frame stair wall cleanly)
-  addBox(2.3, 2.75, 0.06, brassMat, -4.3, 2.9, -5.32, false, false);
-  addBox(2.16, 2.61, 0.04, oliveFabricMat, -4.3, 2.9, -5.29, false, false);
+  // Large framed artwork on board-formed concrete back wall (centered above sofa, clear of kitchen!)
+  addBox(2.3, 2.75, 0.06, brassMat, -2.55, 2.9, -5.32, false, false);
+  addBox(2.16, 2.61, 0.04, oliveFabricMat, -2.55, 2.9, -5.29, false, false);
 
   // Solid oiled teak Dining Area (x = -6.2, z = -2.2)
   addBox(2.8, 0.08, 1.15, teakMat, -6.2, 0.98, -2.2, true, true);
   addBox(0.1, 0.74, 0.9, steelMat, -7.2, 0.61, -2.2, true, true);
   addBox(0.1, 0.74, 0.9, steelMat, -5.2, 0.61, -2.2, true, true);
   for (const cx of [-7.1, -6.2, -5.3]) {
-    addBox(0.45, 0.48, 0.45, teakMat, cx, 0.5, -1.35, true, true);
-    addBox(0.45, 0.48, 0.45, teakMat, cx, 0.5, -3.05, true, true);
+    for (const [cz, faceDir] of [
+      [-1.35, -1],
+      [-3.05, 1],
+    ] as Array<[number, number]>) {
+      // Real architectural dining chair: 4 slender steel legs + rounded teak seat + angled backrest
+      for (const [lx, lz] of [
+        [-0.17, -0.17],
+        [0.17, -0.17],
+        [-0.17, 0.17],
+        [0.17, 0.17],
+      ]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.014, 0.46, 8), steelMat);
+        leg.position.set(cx + lx, 0.48, cz + lz);
+        leg.castShadow = true;
+        scene.add(leg);
+      }
+      addRoundedBox(0.44, 0.055, 0.44, 0.02, teakMat, cx, 0.72, cz);
+      addRoundedBox(0.42, 0.28, 0.045, 0.015, teakMat, cx, 0.9, cz - faceDir * 0.2, faceDir * 0.08);
+    }
   }
   // Linear brass dining pendant
   addBox(2.0, 0.08, 0.12, brassMat, -6.2, 2.85, -2.2, false, false);
@@ -619,14 +794,17 @@ export function createVillaExperience(
   // Upper floor Master Bedroom Suite
   // Warm woven rug under bed
   addBox(3.8, 0.03, 3.2, juteMat, 8.4, 3.93, -1.2, false, true);
-  // Low teak platform bed + ivory linen + olive throw
-  addBox(2.2, 0.28, 2.35, teakMat, 8.6, 4.06, -2.0, true, true);
-  addBox(2.05, 0.24, 2.15, linenMat, 8.6, 4.32, -2.0, true, true);
-  addBox(2.08, 0.08, 0.85, oliveFabricMat, 8.6, 4.45, -1.25, false, false);
-  // Pillows & teak headboard
-  addBox(2.4, 0.95, 0.14, teakMat, 8.6, 4.55, -3.12, true, true);
-  addBox(0.65, 0.18, 0.42, linenMat, 8.15, 4.52, -2.72, false, false);
-  addBox(0.65, 0.18, 0.42, linenMat, 9.05, 4.52, -2.72, false, false);
+  // Low teak platform bed + soft rounded ivory linen mattress, folded olive blanket & plump pillows
+  addRoundedBox(2.22, 0.28, 2.38, 0.03, teakMat, 8.6, 4.06, -2.0);
+  addRoundedBox(2.06, 0.25, 2.16, 0.06, linenMat, 8.6, 4.32, -2.0);
+  addRoundedBox(2.1, 0.11, 0.88, 0.045, oliveFabricMat, 8.6, 4.46, -1.25);
+  // Folded cream duvet cuff
+  addRoundedBox(2.08, 0.05, 0.24, 0.02, linenMat, 8.6, 4.48, -1.78);
+  // Teak headboard + plump angled pillows
+  addRoundedBox(2.42, 0.96, 0.14, 0.025, teakMat, 8.6, 4.55, -3.12);
+  addRoundedBox(0.68, 0.18, 0.44, 0.06, linenMat, 8.15, 4.52, -2.72, 0.14, 0.06);
+  addRoundedBox(0.68, 0.18, 0.44, 0.06, linenMat, 9.05, 4.52, -2.72, 0.14, -0.06);
+  addRoundedBox(0.42, 0.16, 0.32, 0.05, oliveFabricMat, 8.6, 4.54, -2.42, 0.2);
   // Brass globe pendant bedside lamp
   addBox(0.02, 2.0, 0.02, brassMat, 7.25, 6.08, -2.55, false, false);
   const globe = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 12), warmLedMat);
@@ -658,15 +836,30 @@ export function createVillaExperience(
   onProgress(75);
 
   // ── 5. OUTDOOR LAP POOL COURT, LATERITE WALL & GARDEN PAVILION ─────────
-  // Long narrow dark lap pool tucked along east boundary
-  addBox(3.5, 0.22, 13.8, slabEdgeMat, 15.6, 0.06, 1.6, false, true);
-  const lapPool = new THREE.Mesh(new THREE.PlaneGeometry(2.95, 13.2), poolMat);
-  lapPool.rotation.x = -Math.PI / 2;
-  lapPool.position.set(15.6, 0.18, 1.6);
-  scene.add(lapPool);
+  // Long narrow dark lap pool — TRUE 1.0m deep recessed open basin with tiled walls, floor & steps
+  addBox(3.5, 1.05, 0.35, slabEdgeMat, 15.6, -0.32, -5.12, false, true);
+  addBox(3.5, 1.05, 0.35, slabEdgeMat, 15.6, -0.32, 8.32, false, true);
+  addBox(0.35, 1.05, 13.8, slabEdgeMat, 14.02, -0.32, 1.6, false, true);
+  addBox(0.35, 1.05, 13.8, slabEdgeMat, 17.18, -0.32, 1.6, false, true);
+  addBox(3.0, 0.08, 13.2, poolTileMat, 15.6, -0.82, 1.6, false, true);
+  addBox(0.06, 0.92, 13.2, poolTileMat, 14.21, -0.32, 1.6, false, true);
+  addBox(0.06, 0.92, 13.2, poolTileMat, 16.99, -0.32, 1.6, false, true);
+  addBox(2.9, 0.24, 1.15, poolTileMat, 15.6, -0.66, -4.4, false, true);
+  addBox(2.9, 0.44, 0.65, poolTileMat, 15.6, -0.56, -4.65, false, true);
+  const lapPoolGeo = new THREE.PlaneGeometry(2.95, 13.2);
+  const lapWater =
+    quality.tier !== 'low'
+      ? createReflectiveWaterMesh(lapPoolGeo, tex.waterNormalMap, quality.tier === 'high' ? 512 : 256)
+      : (() => {
+          const m = new THREE.Mesh(lapPoolGeo, poolMat);
+          m.rotation.x = -Math.PI / 2;
+          return m;
+        })();
+  lapWater.position.set(15.6, 0.14, 1.6);
+  scene.add(lapWater);
   // Towering exposed porous Kerala laterite boundary wall
   addBox(0.55, 3.4, 18.0, lateriteMat, 17.85, 1.7, -0.2, true, true);
-  addBox(0.08, 0.05, 14.0, warmLedMat, 17.42, 0.22, 1.4, false, false);
+  addBox(0.08, 0.06, 12.8, warmLedMat, 16.92, -0.25, 1.6, false, false);
 
   // Minimal slatted oiled teak garden pavilion at north head of lap pool
   addBox(3.8, 0.18, 3.4, kotaMat, 15.4, 0.22, -6.2, false, true);
@@ -677,11 +870,23 @@ export function createVillaExperience(
   }
   addBox(2.4, 0.38, 1.1, linenMat, 15.4, 0.5, -6.5, true, true);
 
-  // Tropical coconut palms framing villa & courtyard
+  // Tropical coconut palms framing villa & courtyard (bark + alpha-cutout pinnate fronds)
   const palmGroup = new THREE.Group();
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b3127, roughness: 0.95 });
+  const trunkMat = new THREE.MeshStandardMaterial({
+    map: tex.barkMap,
+    bumpMap: tex.barkBump,
+    bumpScale: 0.06,
+    roughness: 0.94,
+  });
   const frondMat = new THREE.MeshStandardMaterial({
-    color: 0x20321f,
+    map: tex.palmFrondMap,
+    alphaTest: 0.35,
+    roughness: 0.82,
+    side: THREE.DoubleSide,
+  });
+  const courtyardLeafMat = new THREE.MeshStandardMaterial({
+    map: tex.leafClusterMap,
+    alphaTest: 0.42,
     roughness: 0.85,
     side: THREE.DoubleSide,
   });
@@ -689,37 +894,90 @@ export function createVillaExperience(
   const makePalm = (x: number, z: number, height: number, lean: number) => {
     const p = new THREE.Group();
     p.position.set(x, 0, z);
-    const trunkPts = [
+    const trunkCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
-      new THREE.Vector3(lean * 0.35, height * 0.42, lean * 0.14),
-      new THREE.Vector3(lean, height, lean * 0.26),
-    ];
-    const trunk = new THREE.Mesh(
-      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(trunkPts), 14, 0.2, 8, false),
-      trunkMat,
-    );
+      new THREE.Vector3(lean * 0.25, height * 0.36, lean * 0.1),
+      new THREE.Vector3(lean * 0.72, height * 0.72, lean * 0.2),
+      new THREE.Vector3(lean, height, lean * 0.28),
+    ]);
+    // Tapered organic coconut trunk (flared root base -> slender crown)
+    const trunkSegs = 20;
+    const radSegs = 10;
+    const trunkGeo = new THREE.TubeGeometry(trunkCurve, trunkSegs, 0.22, radSegs, false);
+    const tPos = trunkGeo.attributes.position;
+    const centerPt = new THREE.Vector3();
+    for (let s = 0; s <= trunkSegs; s++) {
+      const t = s / trunkSegs;
+      trunkCurve.getPointAt(t, centerPt);
+      // Flare base wider (1.35x) and taper crown slender (0.62x) with subtle growth-ring ridges
+      const ring = 1.0 + Math.sin(t * 58.0) * 0.04;
+      const taper = (1.35 - t * 0.73) * ring;
+      for (let r = 0; r <= radSegs; r++) {
+        const idx = s * (radSegs + 1) + r;
+        const dx = tPos.getX(idx) - centerPt.x;
+        const dy = tPos.getY(idx) - centerPt.y;
+        const dz = tPos.getZ(idx) - centerPt.z;
+        tPos.setXYZ(idx, centerPt.x + dx * taper, centerPt.y + dy * taper, centerPt.z + dz * taper);
+      }
+    }
+    trunkGeo.computeVertexNormals();
+    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
     trunk.castShadow = true;
     p.add(trunk);
 
     const crown = new THREE.Group();
-    crown.position.copy(trunkPts[2]);
-    for (let i = 0; i < 9; i++) {
-      const ang = (i / 9) * Math.PI * 2;
-      const frond = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 3.9, 1, 4), frondMat);
-      const posAttr = frond.geometry.attributes.position;
-      for (let v = 0; v < posAttr.count; v++) {
-        const y = posAttr.getY(v);
-        posAttr.setZ(v, -Math.pow((y + 1.95) * 0.3, 2));
-      }
-      frond.geometry.computeVertexNormals();
-      frond.rotation.order = 'YXZ';
-      frond.rotation.y = ang;
-      frond.rotation.x = Math.PI / 2.2;
-      frond.position.set(Math.sin(ang) * 1.5, -0.35, Math.cos(ang) * 1.5);
-      crown.add(frond);
+    crown.position.copy(trunkCurve.getPointAt(1));
+    // Dense glossy cluster of 7 coconuts hanging snugly beneath the fronds
+    const coconutMat = new THREE.MeshStandardMaterial({ color: 0x4b3519, roughness: 0.68 });
+    const coconutGeo = new THREE.SphereGeometry(0.16, 10, 8);
+    for (let c = 0; c < 7; c++) {
+      const ca = (c / 7) * Math.PI * 2 + 0.2;
+      const nut = new THREE.Mesh(coconutGeo, coconutMat);
+      nut.scale.set(0.92, 1.2, 0.92);
+      nut.position.set(Math.cos(ca) * 0.22, -0.32 - (c % 2) * 0.09, Math.sin(ca) * 0.22);
+      nut.castShadow = true;
+      crown.add(nut);
     }
+
+    // 15 lush downward-facing arched pinnate fronds anchored directly at the crown hub (0,0,0)
+    const frondMeshes: Array<{ pivot: THREE.Group; basePitch: number; phase: number }> = [];
+    const tiers = [
+      { count: 6, len: 4.9, width: 1.28, basePitch: 0.52, lift: 0.35, droop: 3.35 }, // lower heavy drooping
+      { count: 5, len: 4.6, width: 1.2, basePitch: 0.28, lift: 0.58, droop: 2.55 }, // mid gracefully arched
+      { count: 4, len: 3.8, width: 1.02, basePitch: -0.05, lift: 0.72, droop: 1.65 }, // upper crown tips curling down
+    ];
+    tiers.forEach((tier, ti) => {
+      for (let i = 0; i < tier.count; i++) {
+        const ang = (i / tier.count) * Math.PI * 2 + ti * 0.48;
+        const pivot = new THREE.Group();
+        pivot.rotation.order = 'YXZ';
+        pivot.rotation.y = ang;
+        pivot.rotation.x = tier.basePitch;
+
+        // Anchor base edge right at z = 0 so fronds emerge seamlessly from the crown hub!
+        const frondGeo = new THREE.PlaneGeometry(tier.width, tier.len, 2, 10);
+        frondGeo.translate(0, tier.len / 2, 0);
+        const fPos = frondGeo.attributes.position;
+        for (let v = 0; v < fPos.count; v++) {
+          const u = fPos.getY(v) / tier.len; // 0 at trunk hub .. 1 at drooping tip
+          const xOff = fPos.getX(v);
+          // Slight V-fold along center rachis + strong natural downward parabolic droop
+          const archY = Math.sin(u * Math.PI * 0.65) * tier.lift - u * u * tier.droop;
+          const vFold = Math.abs(xOff) * 0.16;
+          fPos.setXYZ(v, xOff, archY - vFold, u * tier.len * 0.94);
+        }
+        frondGeo.computeVertexNormals();
+        const frond = new THREE.Mesh(frondGeo, frondMat);
+        frond.castShadow = true;
+        pivot.add(frond);
+        crown.add(pivot);
+        frondMeshes.push({ pivot, basePitch: tier.basePitch, phase: x * 0.37 + ang + ti });
+      }
+    });
+
     p.add(crown);
     p.userData.crown = crown;
+    p.userData.fronds = frondMeshes;
     p.userData.phase = x * 0.6;
     palmGroup.add(p);
   };
@@ -733,27 +991,71 @@ export function createVillaExperience(
   makePalm(24.5, 7.5, 13.0, -1.0);
   scene.add(palmGroup);
 
-  // Frangipani courtyard accent tree near front deck
+  // Multi-stemmed organic frangipani courtyard accent tree near front deck
   const frang = new THREE.Group();
   frang.position.set(11.6, 0.25, 5.2);
-  const fTrunk = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.16, 2.2, 8), trunkMat);
-  fTrunk.position.y = 1.1;
-  frang.add(fTrunk);
-  for (let i = 0; i < 4; i++) {
-    const bAng = (i / 4) * Math.PI * 2 + 0.5;
-    const canopy = new THREE.Mesh(new THREE.DodecahedronGeometry(0.9, 1), frondMat);
-    canopy.scale.set(1.25, 0.55, 1.25);
-    canopy.position.set(Math.cos(bAng) * 0.8, 2.35 + (i % 2) * 0.3, Math.sin(bAng) * 0.8);
-    frang.add(canopy);
-  }
+  const branchAngles = [0.25, 2.1, 4.15];
+  branchAngles.forEach((bAng, bi) => {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(Math.cos(bAng) * 0.25, 1.35, Math.sin(bAng) * 0.25),
+      new THREE.Vector3(Math.cos(bAng) * 0.65, 2.45 + bi * 0.18, Math.sin(bAng) * 0.65),
+    ]);
+    const limb = new THREE.Mesh(new THREE.TubeGeometry(curve, 8, 0.075 - bi * 0.008, 7, false), trunkMat);
+    limb.castShadow = true;
+    frang.add(limb);
+    const tip = curve.getPoint(1);
+    for (let k = 0; k < 2; k++) {
+      const card = new THREE.Mesh(new THREE.PlaneGeometry(1.85, 1.85), courtyardLeafMat);
+      card.position.copy(tip);
+      card.rotation.set(k === 0 ? 0.2 : -0.18, bAng + (k * Math.PI) / 2, 0);
+      card.castShadow = true;
+      frang.add(card);
+    }
+  });
   scene.add(frang);
+
+  // Wind-swaying instanced grass, DRACO/GLTF tree scatter, working TV, car & extra interior details
+  const windGrass = createWindGrass(scene, quality.grassCount);
+  createInstancedTrees(scene, quality.treeCount, {
+    barkMap: tex.barkMap,
+    barkBump: tex.barkBump,
+    leafClusterMap: tex.leafClusterMap,
+  });
+  const villaDetails = createVillaDetails(
+    scene,
+    {
+      teakMat,
+      steelMat,
+      brassMat,
+      kotaMat,
+      linenMat,
+      oliveFabricMat,
+      glassMat,
+      warmLedMat,
+      asphaltMat,
+      lateriteMat,
+    },
+    quality.tier === 'high',
+  );
+  const villaScenery = createVillaScenery(
+    scene,
+    {
+      teakMat,
+      steelMat,
+      warmLedMat,
+      barkMap: tex.barkMap,
+      leafClusterMap: tex.leafClusterMap,
+    },
+    quality.tier === 'high',
+  );
 
   // ── 6. FULL TWO-STOREY CINEMATIC WALKTHROUGH SPLINE ────────────────────
   // 17 evenly paced points so Chapter buttons 01..08 match their exact spaces:
   // 01 Exterior (p=0.00) · 02 Pool approach (p=0.14) · 03 Portal entry (p=0.29) · 04 Living hall (p=0.43)
   // 05 Dining & plinth (p=0.57) · 06 Climbing 17 lit treads (p=0.71) · 07 Top floor suite & balcony (p=0.86) · 08 Outdoor pool & dusk (p=1.00)
   const camCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-13.8, 3.2, 17.8),  // 0 (01) Exterior reveal
+    new THREE.Vector3(-15.5, 3.35, 19.6), // 0 (01) Exterior reveal (frames villa + Ferrari + pool!)
     new THREE.Vector3(-10.0, 2.45, 14.5), // 1
     new THREE.Vector3(-6.4, 1.92, 11.2),  // 2 (02) Approach beside reflecting pool
     new THREE.Vector3(-3.0, 1.85, 6.8),   // 3      Lining up with open teak doorway
@@ -803,13 +1105,12 @@ export function createVillaExperience(
   let lastX = 0;
   let lastY = 0;
 
-  const tmpTop = new THREE.Color();
-  const tmpHorizon = new THREE.Color();
+  const tmpSky = new THREE.Color();
   const tmpFog = new THREE.Color();
   const tmpSun = new THREE.Color();
   const tmpHemiS = new THREE.Color();
   const tmpHemiG = new THREE.Color();
-  const tmpPool = new THREE.Color();
+  const tmpSunDir = new THREE.Vector3();
   const lookTarget = new THREE.Vector3();
 
   const applyLighting = (p: number) => {
@@ -833,8 +1134,17 @@ export function createVillaExperience(
       t = 0;
     }
 
-    skyMat.uniforms.topColor.value.copy(lerpColor(a.skyTop, b.skyTop, t, tmpTop));
-    skyMat.uniforms.horizonColor.value.copy(lerpColor(a.skyHorizon, b.skyHorizon, t, tmpHorizon));
+    const skyDir = physicalSky.updateSky(
+      lerpNumber(a.sunElevation, b.sunElevation, t),
+      lerpNumber(a.sunAzimuth, b.sunAzimuth, t),
+      lerpNumber(a.turbidity, b.turbidity, t),
+      lerpNumber(a.rayleigh, b.rayleigh, t),
+      lerpColor(a.skyTop, b.skyTop, t, tmpHemiS).getHex(),
+      lerpColor(a.skyHorizon, b.skyHorizon, t, tmpSky).getHex(),
+      lerpColor(a.sunColor, b.sunColor, t, tmpSun).getHex(),
+      elapsed,
+    );
+    tmpSunDir.copy(skyDir).normalize();
     fog.color.copy(lerpColor(a.fogColor, b.fogColor, t, tmpFog));
     fog.density = lerpNumber(a.fogDensity, b.fogDensity, t);
     starMat.opacity = lerpNumber(a.starOpacity, b.starOpacity, t);
@@ -859,7 +1169,21 @@ export function createVillaExperience(
     lateriteGraze1.intensity = glow * 1.1;
     pavilionLight.intensity = glow * 1.05;
     warmLedMat.emissiveIntensity = Math.max(0.65, glow * 0.85);
-    poolMat.color.copy(lerpColor(a.poolTint, b.poolTint, t, tmpPool));
+    const poolTintHex = Math.round(lerpNumber(a.poolTint, b.poolTint, t));
+    waterSystem.update(elapsed, poolTintHex, tmpSunDir, sun.color, tmpSky);
+    [frontWater, lapWater].forEach((w) => {
+      if ('material' in w && w.material instanceof THREE.ShaderMaterial && w.material.uniforms['time']) {
+        w.material.uniforms['time'].value = elapsed * 0.95;
+        w.material.uniforms['sunDirection']?.value.copy(tmpSunDir);
+        w.material.uniforms['sunColor']?.value.copy(sun.color);
+        w.material.uniforms['waterColor']?.value.setHex(poolTintHex);
+      }
+    });
+    windGrass.update(elapsed, tmpSunDir, hemi.intensity);
+    villaDetails.update(elapsed, glow);
+    const nightFactor =
+      mood === 'blue' ? 1 : mood === 'golden' ? 0.45 : mood === 'morning' ? 0 : Math.max(0, (p - 0.5) / 0.5);
+    villaScenery.update(elapsed, tmpSunDir, sun.color, tmpSky, fog.color, fog.density, nightFactor);
     renderer.toneMappingExposure = lerpNumber(a.exposure, b.exposure, t);
     scene.environmentIntensity = mood === 'blue' || (mood === 'film' && p > 0.72) ? 0.24 : 0.42;
 
@@ -876,6 +1200,59 @@ export function createVillaExperience(
     });
   };
 
+  let composer: EffectComposer | null = null;
+  let bloomPass: UnrealBloomPass | null = null;
+  let filmGradePass: ShaderPass | null = null;
+  if (quality.tier !== 'low') {
+    const rt = new THREE.WebGLRenderTarget(window.innerWidth, window.innerHeight, {
+      samples: quality.tier === 'high' ? 4 : 2,
+      type: THREE.HalfFloatType,
+    });
+    composer = new EffectComposer(renderer, rt);
+    composer.addPass(new RenderPass(scene, camera));
+    bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      0.12, // subtle halation ONLY on LEDs/highlights — never washes out sky!
+      0.38,
+      1.05,
+    );
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
+
+    if (quality.tier === 'high') {
+      filmGradePass = new ShaderPass({
+        uniforms: {
+          tDiffuse: { value: null },
+          uTime: { value: 0 },
+        },
+        vertexShader: `
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: `
+          uniform sampler2D tDiffuse;
+          uniform float uTime;
+          varying vec2 vUv;
+          void main() {
+            vec4 c = texture2D(tDiffuse, vUv);
+            // Subtle architectural contrast & warm-highlight/cool-shadow grading
+            c.rgb = pow(max(c.rgb, vec3(0.0)), vec3(0.98));
+            float dist = distance(vUv, vec2(0.5));
+            c.rgb *= smoothstep(0.92, 0.35, dist * 0.65);
+            // Ultra-fine 1.4% film grain
+            float grain = fract(sin(dot(vUv * 1000.0 + uTime, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+            c.rgb += grain * 0.014;
+            gl_FragColor = c;
+          }
+        `,
+      });
+      composer.addPass(filmGradePass);
+    }
+  }
+
   const resize = () => {
     const parent = canvas.parentElement;
     const w = parent ? parent.clientWidth : window.innerWidth;
@@ -883,6 +1260,8 @@ export function createVillaExperience(
     camera.aspect = Math.max(0.5, w / Math.max(1, h));
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
+    composer?.setSize(w, h);
+    bloomPass?.setSize(w, h);
   };
   resize();
   window.addEventListener('resize', resize);
@@ -923,10 +1302,18 @@ export function createVillaExperience(
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let rafId = 0;
   let elapsed = 0;
+  let isHidden = document.visibilityState === 'hidden';
+  let lastFrameTs = performance.now();
 
-  const tick = () => {
+  const tick = (now = performance.now()) => {
+    if (isDisposed || isHidden) {
+      rafId = 0;
+      return;
+    }
     rafId = requestAnimationFrame(tick);
-    elapsed += 0.016;
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastFrameTs) / 1000));
+    lastFrameTs = now;
+    elapsed += dt;
 
     currentProgress += (targetProgress - currentProgress) * (reducedMotion ? 1 : 0.075);
     const clampedP = Math.max(0, Math.min(1, currentProgress));
@@ -978,20 +1365,57 @@ export function createVillaExperience(
     if (!reducedMotion) {
       palmGroup.children.forEach((p) => {
         const crown = p.userData.crown as THREE.Group | undefined;
+        const phase = p.userData.phase as number;
+        // Directional coastal wind gust sweeping across the crowns (+X/+Z)
+        const gust = Math.sin(elapsed * 0.72 + phase) * 0.5 + Math.sin(elapsed * 1.85 + phase * 1.7) * 0.5;
         if (crown) {
-          crown.rotation.z = Math.sin(elapsed * 0.65 + (p.userData.phase as number)) * 0.024;
+          crown.rotation.z = -(0.045 + gust * 0.038);
+          crown.rotation.x = Math.sin(elapsed * 0.55 + phase) * 0.02;
         }
+        const fronds = p.userData.fronds as
+          | Array<{ pivot: THREE.Group; basePitch: number; phase: number }>
+          | undefined;
+        fronds?.forEach((f) => {
+          const flutter =
+            Math.sin(elapsed * 1.9 + f.phase) * 0.045 +
+            Math.sin(elapsed * 3.6 + f.phase * 2.1) * 0.02;
+          f.pivot.rotation.x = f.basePitch + flutter + gust * 0.035;
+          f.pivot.rotation.z = Math.sin(elapsed * 1.45 + f.phase) * 0.035;
+        });
       });
       tex.waterBump.offset.x = (elapsed * 0.025) % 1;
       tex.waterBump.offset.y = (elapsed * 0.015) % 1;
+      tex.waterNormalMap.offset.x = (elapsed * 0.032) % 1;
+      tex.waterNormalMap.offset.y = (elapsed * 0.021) % 1;
+      tex.causticMap.offset.x = (elapsed * 0.045) % 1;
+      tex.causticMap.offset.y = (elapsed * -0.03) % 1;
+    }
+    if (filmGradePass?.uniforms['uTime']) {
+      filmGradePass.uniforms['uTime'].value = elapsed;
     }
 
-    renderer.render(scene, camera);
+    if (composer) {
+      composer.render();
+    } else {
+      renderer.render(scene, camera);
+    }
   };
+
+  const onVisibilityChange = () => {
+    isHidden = document.visibilityState === 'hidden';
+    if (isHidden && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    } else if (!isHidden && !isDisposed && !rafId) {
+      lastFrameTs = performance.now();
+      tick(lastFrameTs);
+    }
+  };
+  document.addEventListener('visibilitychange', onVisibilityChange);
 
   onProgress(100);
   onReady();
-  tick();
+  if (!isHidden) tick(lastFrameTs);
 
   return {
     setProgress: (p: number) => {
@@ -1010,15 +1434,33 @@ export function createVillaExperience(
       orbitMode = enabled;
     },
     dispose: () => {
+      isDisposed = true;
       cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('resize', resize);
       canvas.removeEventListener('pointerdown', onPointerDown);
       canvas.removeEventListener('pointermove', onPointerMove);
       canvas.removeEventListener('pointerup', onPointerUp);
       canvas.removeEventListener('pointercancel', onPointerUp);
       canvas.removeEventListener('wheel', onWheel);
-      envTex.dispose();
-      pmrem.dispose();
+      villaDetails.dispose();
+      villaScenery.dispose();
+      scene.traverse((obj) => {
+        if (
+          obj instanceof THREE.Mesh ||
+          obj instanceof THREE.Points ||
+          obj instanceof THREE.InstancedMesh
+        ) {
+          obj.geometry?.dispose();
+          const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
+          materials.forEach((m) => m?.dispose());
+        }
+      });
+      hdriEnvTex?.dispose();
+      envTex?.dispose();
+      pmrem?.dispose();
+      bloomPass?.dispose();
+      composer?.dispose();
       tex.dispose();
       renderer.dispose();
     },
